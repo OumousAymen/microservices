@@ -17,11 +17,13 @@ public class EmpruntService {
     private final EmpruntRepository repo;
     private final UserClient userClient;
     private final BookClient bookClient;
+    private final KafkaProducerService kafkaProducerService;
 
-    public EmpruntService(EmpruntRepository repo, UserClient userClient, BookClient bookClient) {
+    public EmpruntService(EmpruntRepository repo, UserClient userClient, BookClient bookClient, KafkaProducerService kafkaProducerService) {
         this.repo = repo;
         this.userClient = userClient;
         this.bookClient = bookClient;
+        this.kafkaProducerService = kafkaProducerService;
     }
 
     public Emprunter createEmprunt(Long userId, Long bookId) {
@@ -32,12 +34,17 @@ public class EmpruntService {
         // 2. Vérifier book existe
         bookClient.getBook(bookId);
 
-        // 3. Créer l’emprunt
+        // 3. Créer l'emprunt
         Emprunter b = new Emprunter();
         b.setUserId(userId);
         b.setBookId(bookId);
 
-        return repo.save(b);
+        Emprunter savedEmprunt = repo.save(b);
+
+        // 4. Publier l'événement Kafka
+        kafkaProducerService.publishEmpruntCreatedEvent(savedEmprunt.getId(), userId, bookId);
+
+        return savedEmprunt;
     }
 
     public List<EmpruntDetailsDTO> getAllEmprunts() {
